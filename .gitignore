@@ -1,0 +1,32 @@
+# Scan state and evidence: never commit local job history or credentials.
+/nnapper-data/
+**/nnapper.sqlite3
+**/nnapper.sqlite3-*
+**/.nnapper.lock
+
+# User settings and generated exports.
+.env
+.env.*
+!.env.example
+*.log
+*.zip
+/exports/
+/reports/
+
+# Python and build output.
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Local editor and OS files.
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

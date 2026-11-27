@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Nnapper — Nmap batch runner</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/games.css">
+  <script src="/static/app.js" defer></script>
+  <script src="/static/games.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="/" aria-label="Nnapper home">nnapper</a>
+    <div class="header-actions"><span id="connection-state" class="connection">Connecting…</span><button type="button" id="game-toggle" class="game-toggle" role="switch" aria-checked="false" aria-controls="game-panel"><span class="toggle-track" aria-hidden="true"><span></span></span>Game</button><button type="button" id="new-scan-button" class="primary">New scan</button></div>
+  </header>
+  <main>
+    <div class="app-layout" id="app-layout">
+    <div class="scan-desk">
+    <div id="global-message" class="notice" role="alert" hidden></div>
+    <section class="job-toolbar" aria-label="Scan job controls">
+      <div class="toolbar-main">
+        <div class="job-picker"><div class="job-picker-heading"><label for="job-select">Scan job</label><span class="worker-scope">Saved history</span></div><select id="job-select" aria-label="Scan job"><option value="">Loading jobs…</option></select><span class="job-picker-hint">Choose a job to review its results</span></div>
+        <div class="global-workers" role="group" aria-label="Global Nmap worker capacity">
+          <div class="global-workers-heading"><label for="global-workers">Global workers</label><span class="worker-scope">Shared across all scan jobs</span></div>
+          <div class="global-workers-controls"><input id="global-workers" type="number" min="1" max="64" value="5" aria-describedby="global-workers-status"/><button type="button" id="save-global-workers">Apply limit</button></div>
+          <span id="global-workers-status" class="small muted" role="status">0 of 5 workers active · 0 running jobs</span>
+        </div>
+        <div class="job-state"><span id="job-status" class="badge" hidden></span><span id="test-data-badge" class="badge warning" hidden>Test data · no network scans</span></div>
+      </div>
+      <div class="job-actions"><button type="button" id="pause-job" disabled>Pause queue</button><button type="button" id="resume-job" hidden>Resume queue</button><button type="button" id="stop-udp-job" class="danger-quiet" hidden>Stop UDP batches</button><button type="button" id="cancel-job" class="danger-quiet" disabled>Cancel job</button><button type="button" id="rerun-job" disabled>Rerun as new job</button><button type="button" id="download-job" disabled>Download all outputs</button><button type="button" id="delete-job" class="danger-quiet" disabled>Delete scan…</button></div>
+    </section>
+    <section id="empty-job" class="empty-welcome" hidden><span class="eyebrow">Your scan, under control</span><h1>Big scans.<br><span class="marker-text">Small batches.</span></h1><p>Set the command. Preview the plan. Keep every result.</p><div><button type="button" id="empty-new" class="primary">New scan</button></div><div class="empty-notes"><span>Adaptive recovery</span><span>One package per IP</span><span>Full scan history</span></div></section>
+    <div id="job-workspace" hidden>
+      <section class="overview" aria-label="Whole-job progress">
+        <div class="overview-heading"><div><h1 id="job-heading" class="editable-job-heading" tabindex="0" title="Click to rename this job" aria-label="Click to rename this job">Scan overview</h1><input id="job-name-editor" class="job-name-editor" type="text" maxlength="80" placeholder="Job name or ID" aria-label="Edit job name" hidden><p id="job-meta" class="muted"></p></div><span id="job-created" class="muted small"></span></div>
+        <div class="progress-heading"><strong id="overall-label">0% · 0 / 0 port checks complete</strong><span id="overall-progress-note" class="muted small">Discovery coverage · updates as batches finish</span></div>
+        <div class="progress-track" id="overall-progress" role="progressbar" aria-label="Completed port discovery coverage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="overall-complete" class="progress-complete"></span><span id="overall-failed" class="progress-failed"></span></div>
+        <div class="summary-counts" id="summary-counts"></div>
+        <section id="scan-health-panel" class="scan-health" aria-labelledby="scan-health-heading" hidden>
+          <div class="scan-health-heading"><h2 id="scan-health-heading">Scheduler activity</h2><span id="scan-health-profile" class="badge">Default timing</span></div>
+          <div class="scan-health-metrics"><span id="scan-health-workers"></span><span id="scan-health-pacing"></span><span id="scan-health-cooling"></span></div>
+          <ul id="scan-health-events" class="scan-health-events"></ul>
+        </section>
+        <section class="source-ip-section" aria-labelledby="source-ip-heading">
+          <div class="source-ip-heading"><h2 id="source-ip-heading">Observed public egress IP</h2><span id="source-ip-checked" class="small muted"></span></div>
+          <div class="source-ip-summary" aria-live="polite">
+            <div class="source-family"><span class="small muted">IPv4</span><strong id="source-ip-v4" class="mono">Not recorded</strong><span id="source-ip-v4-note" class="small muted"></span></div>
+            <div class="source-family"><span class="small muted">IPv6</span><strong id="source-ip-v6" class="mono">Not recorded</strong><span id="source-ip-v6-note" class="small muted"></span></div>
+            <span id="source-ip-status" class="badge">Not recorded</span>
+          </div>
+          <p class="small muted source-ip-scope">HTTPS observation from the scanner. Target-specific routes, VPNs, proxies and Nmap source settings may use a different IP.</p>
+          <details id="source-history-details" class="source-history">
+            <summary>History <span id="source-history-count" class="small muted">0 checks</span></summary>
+            <p class="small muted source-history-help">Newest first. Times use this browser's timezone, with the UTC offset shown. “Changed” means a different IP was observed; it does not identify the exact change time.</p>
+            <div id="source-history-error" class="notice error small" role="alert" hidden></div>
+            <div id="source-history-scroll" class="scroll-panel source-history-scroll" role="region" aria-label="Saved source IP history" tabindex="0">
+              <table class="source-history-table"><thead><tr><th scope="col">Checked time</th><th scope="col">Event</th><th scope="col">IPv4</th><th scope="col">IPv6</th><th scope="col">Status</th></tr></thead><tbody id="source-history-rows"></tbody></table>
+            </div>
+            <div class="panel-footer"><span id="source-history-range" class="small muted"></span><span id="source-history-loading" class="small muted" role="status"></span></div>
+            <p class="small muted source-history-export">A named 09-source-ip-history.json is included at the top level of every IP package and Download all outputs.</p>
+          </details>
+        </section>
+        <p id="job-error" class="notice error runtime-error" role="alert" hidden></p>
+      </section>
+      <div class="workspace-columns">
+        <section class="target-section" aria-label="Target overview">
+          <div class="section-heading"><h2>Targets</h2><span id="targets-loading" class="small muted"></span></div>
+          <div class="filter-row"><label>Show<select id="status-filter"><option value="all">All statuses</option><option value="running">Running</option><option value="attention">Needs attention</option><option value="complete">Complete</option><option value="queued">Queued</option></select></label></div>
+          <div class="scroll-panel target-scroll" id="target-scroll" role="region" aria-label="Scrollable targets"><table class="target-table"><thead><tr><th>Target / IP</th><th>Status / stage</th><th aria-label="Port discovery coverage">Ports</th></tr></thead><tbody id="target-rows"></tbody></table></div>
+        </section>
+        <section class="inspector" aria-label="Selected target">
+          <label class="target-picker">Target to view<select id="target-select" aria-describedby="selection-note"><option value="">Choose a target</option></select></label>
+          <h3 id="target-address" class="mono target-address"></h3>
+          <div id="target-hostnames" class="target-hostnames small" hidden></div>
+          <p id="target-dns-note" class="small muted" hidden></p>
+          <div class="inspector-heading"><span id="target-status" class="badge"></span><button type="button" id="download-target" disabled>Download IP package</button></div>
+          <div id="target-actions" class="target-actions" hidden><button type="button" id="pause-target">Pause IP</button><button type="button" id="resume-target" hidden>Resume IP</button><button type="button" id="resume-aborted-target" hidden>Resume aborted IP</button><button type="button" id="skip-target-nse" hidden>Skip to Service/NSE</button><button type="button" id="stop-target-udp" hidden>Stop UDP on IP</button><button type="button" id="abort-target" class="danger-quiet">Abort IP…</button></div>
+          <p id="selection-note" class="small muted" aria-live="polite"></p>
+          <p id="target-error" class="notice error runtime-error" role="alert" hidden></p>
+          <div class="tabs" role="tablist" aria-label="Target details"><button type="button" id="tab-ports" role="tab" aria-selected="true" aria-controls="panel-ports">Port batches</button><button type="button" id="tab-console" role="tab" aria-selected="false" aria-controls="panel-console">Console</button><button type="button" id="tab-package" role="tab" aria-selected="false" aria-controls="panel-package">Output package</button></div>
+          <div id="target-empty" class="empty-state" hidden>Select a target to inspect its progress and output.</div>
+          <div id="panel-ports" role="tabpanel" aria-labelledby="tab-ports">
+            <section id="open-ports-summary" class="open-ports-summary" aria-labelledby="open-ports-heading" hidden>
+              <div class="open-ports-heading"><div><h3 id="open-ports-heading">Port results</h3><span id="open-ports-count" class="open-ports-count">0 confirmed open</span></div><span id="open-ports-status" class="badge">Waiting</span></div>
+              <p id="open-ports-note" class="open-ports-note" role="status">Results appear as discovery batches finish.</p>
+              <div class="protocol-results">
+                <article id="open-tcp-card" class="protocol-card" aria-labelledby="open-tcp-heading">
+                  <div class="protocol-heading"><h4 id="open-tcp-heading">TCP</h4><span id="open-tcp-count" class="protocol-count">0 open</span></div>
+                  <p id="open-tcp-coverage" class="protocol-coverage"></p>
+                  <div id="open-tcp-chips" class="port-chips" role="list" aria-label="Confirmed open TCP ports"></div>
+                  <p id="open-tcp-empty" class="protocol-empty"></p><p id="open-tcp-more" class="small muted" hidden></p>
+                  <div class="protocol-actions"><details id="open-tcp-full" class="full-port-list" hidden><summary>Full TCP list</summary><textarea id="open-tcp-values" rows="3" readonly spellcheck="false" aria-label="Full confirmed open TCP port list"></textarea></details><button type="button" id="copy-open-tcp" disabled>Copy TCP</button></div>
+                </article>
+                <article id="open-udp-card" class="protocol-card" aria-labelledby="open-udp-heading" hidden>
+                  <div class="protocol-heading"><h4 id="open-udp-heading">UDP</h4><span id="open-udp-count" class="protocol-count">0 open</span></div>
+                  <p id="open-udp-coverage" class="protocol-coverage"></p>
+                  <div id="open-udp-chips" class="port-chips" role="list" aria-label="Confirmed open UDP ports"></div>
+                  <p id="open-udp-empty" class="protocol-empty"></p><p id="open-udp-more" class="small muted" hidden></p>
+                  <div class="protocol-actions"><details id="open-udp-full" class="full-port-list" hidden><summary>Full UDP list</summary><textarea id="open-udp-values" rows="3" readonly spellcheck="false" aria-label="Full confirmed open UDP port list"></textarea></details><button type="button" id="copy-open-udp" disabled>Copy UDP</button></div>
+                </article>
+              </div>
+              <section id="udp-uncertain-results" class="uncertain-results" aria-labelledby="udp-uncertain-heading" hidden>
+                <div class="section-heading"><h4 id="udp-uncertain-heading">UDP needs classification</h4><span id="udp-uncertain-count" class="badge warning"></span></div>
+                <p id="udp-uncertain-note" class="small"></p>
+                <div id="udp-uncertain-chips" class="port-chips uncertain-chips" role="list" aria-label="UDP open or filtered ports"></div>
+                <details id="udp-uncertain-full" class="full-port-list"><summary>View uncertain UDP ports</summary><textarea id="udp-uncertain-values" rows="3" readonly spellcheck="false" aria-label="UDP ports observed open or filtered"></textarea></details>
+                <p id="udp-unclassified-note" class="small" hidden></p>
+                <details id="udp-unclassified-full" class="full-port-list" hidden><summary>View unclassified UDP ports</summary><textarea id="udp-unclassified-values" rows="3" readonly spellcheck="false" aria-label="UDP ports with unclassified individual results"></textarea></details>
+              </section>
+              <p id="open-ports-copy-note" class="small muted open-ports-copy-note" role="status" hidden></p>
+            </section>
+            <section class="discovery-section" aria-labelledby="port-discovery-heading">
+            <div class="section-heading"><h3 id="port-discovery-heading">Port discovery</h3><span id="discovery-state" class="small muted"></span></div>
+            <div id="port-progress" class="progress-track" role="progressbar" aria-label="Completed requested protocol-port pairs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="port-complete" class="progress-complete"></span></div>
+            <p id="port-coverage" class="small muted"></p>
+            <div class="scroll-panel port-scroll" id="port-scroll" role="region" aria-label="Scrollable port batches"><div id="port-top" aria-hidden="true"></div><div id="port-tiles" class="port-grid"></div><div id="port-bottom" aria-hidden="true"></div></div>
+            <div class="panel-footer"><span id="port-range" class="small muted"></span><span class="small muted">Select a batch to see all ports</span></div>
+            </section>
+            <section class="service-section" aria-labelledby="service-heading">
+              <div class="section-heading"><h3 id="service-heading">Service / NSE output</h3></div>
+              <div id="service-output-blocks" class="inline-service-output" aria-label="Latest service and NSE command output"></div>
+              <p id="service-output-note" class="small muted" role="status"></p>
+              <button type="button" id="view-service-output" class="service-output-button">View full Service / NSE history</button>
+            </section>
+            <section class="service-progress-section" aria-labelledby="service-progress-heading">
+              <div class="section-heading"><h3 id="service-progress-heading">Service / NSE progress</h3><span id="service-state" class="badge">Waiting</span></div>
+              <div id="service-progress" class="progress-track" role="progressbar" aria-label="Completed service and NSE follow-up contexts" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-valuetext="Waiting for service follow-up">
+                <span id="service-progress-complete" class="progress-complete"></span><span id="service-progress-failed" class="progress-failed"></span>
+              </div>
+              <p id="service-progress-count" class="small muted"></p>
+              <p id="service-detail" class="small muted">Discovery and service jobs share the global process limit.</p>
+            </section>
+          </div>
+          <div id="panel-console" role="tabpanel" aria-labelledby="tab-console" hidden><div class="console-toolbar"><label>Output to view<select id="console-phase"><option value="">All commands</option><option value="discovery">Port discovery</option><option value="service">Service / NSE</option></select></label><p class="small muted console-explanation">Each command keeps its output together, ordered by start time.</p></div><div class="scroll-panel console-scroll" id="console-scroll" role="region" aria-label="Scrollable command output"><div id="console-blocks"></div></div><div class="panel-footer"><span id="console-range" class="small muted"></span><button type="button" id="console-latest">Jump to latest</button></div></div>
+          <div id="panel-package" role="tabpanel" aria-labelledby="tab-package" hidden>
+            <h3 id="package-name" class="mono"></h3><p class="small muted">This IP’s reports, console history and originals.</p><p id="package-formats" class="small muted"></p>
+            <dl class="package-list">
+              <dt>01-report.html</dt><dd>Offline, copyable report.</dd>
+              <dt>02-results.xlsx · 03-ports.csv</dt><dd>Current port results.</dd>
+              <dt>04-open-ports.txt</dt><dd>Open ports and coverage.</dd>
+              <dt>05–09 · Scan evidence</dt><dd>Console, Nmap/GNmap, NSE history and source IPs.</dd>
+              <dt>details/</dt><dd>Manifest and supporting tables.</dd>
+              <dt>originals/</dt><dd>Original attempts, including failed runs.</dd>
+              <dt>targets/ · all-job ZIP</dt><dd>One ZIP per IP, plus combined job reports.</dd>
+            </dl><p class="small muted">Files reflect the selected formats and evidence available at download time.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+    </div>
+    <aside id="game-panel" class="game-panel" aria-labelledby="game-panel-title" hidden>
+      <div class="game-panel-heading"><div><span class="eyebrow">While you wait</span><h2 id="game-panel-title">A little downtime.</h2></div><button type="button" id="hide-game" class="quiet-close" aria-label="Hide game">Close</button></div>
+      <p id="game-scan-status" class="game-scan-status" role="status">No scan selected</p>
+      <label class="game-picker">Choose a game<select id="game-select"><option value="2048">2048</option><option value="blackjack">Blackjack</option></select></label>
+      <section id="game-2048" class="game-content" aria-label="2048">
+        <div class="game-title-row"><h3>2048</h3><div class="game-score"><span>Score</span><strong id="score-2048">0</strong></div><button type="button" id="restart-2048">New game</button></div>
+        <p class="game-instructions">Merge matching tiles. Reach 2048.</p>
+        <div id="board-2048" class="board-2048" tabindex="0" role="group" aria-label="2048 board. Use arrow keys, swipe, or the direction buttons." aria-describedby="message-2048"></div>
+        <p id="message-2048" class="game-message" aria-live="polite">Use arrow keys, swipe, or the buttons below.</p>
+        <button type="button" id="continue-2048" class="primary" hidden>Keep playing</button>
+        <div class="game-direction-pad" aria-label="2048 direction controls"><button type="button" id="move-up" aria-label="Move tiles up">Up</button><button type="button" id="move-left" aria-label="Move tiles left">Left</button><button type="button" id="move-down" aria-label="Move tiles down">Down</button><button type="button" id="move-right" aria-label="Move tiles right">Right</button></div>
+      </section>
+      <section id="game-blackjack" class="game-content" aria-label="Blackjack" hidden>
+        <div class="game-title-row"><h3>Blackjack</h3><div class="game-score"><span>Chips</span><strong id="blackjack-balance">1,000</strong></div></div>
+        <div class="blackjack-table"><div class="hand-heading"><span>Dealer</span><strong id="dealer-total">—</strong></div><div id="dealer-hand" class="card-hand" aria-label="Dealer cards"></div><div class="table-rule" aria-hidden="true"></div><div class="hand-heading"><span>Your hand</span><strong id="player-total">—</strong></div><div id="player-hand" class="card-hand" aria-label="Your cards"></div></div>
+        <p id="blackjack-message" class="game-message" aria-live="polite">Place a bet to deal a hand.</p>
+        <div class="blackjack-bet"><label>Bet<input id="blackjack-bet" type="number" min="1" step="1" value="10" inputmode="numeric"></label><button type="button" id="blackjack-deal" class="primary">Deal</button></div>
+        <div class="blackjack-actions"><button type="button" id="blackjack-hit" disabled>Hit</button><button type="button" id="blackjack-stand" disabled>Stand</button><button type="button" id="blackjack-double" disabled>Double</button></div>
+        <details class="game-rules"><summary>Rules &amp; chips</summary><p>Six decks. Dealer stands on all 17s. Blackjack pays 3:2. Double on your first two cards. No splitting or insurance. Virtual chips only.</p><button type="button" id="blackjack-reset">Reset to 1,000 chips</button></details>
+      </section>
+      <p class="game-footer">Hide anytime. Your game stays here for this session.</p>
+    </aside>
+    </div>
+  </main>
+  <dialog id="scan-dialog" aria-labelledby="scan-dialog-title">
+    <form id="scan-form" autocomplete="off">
+      <div class="dialog-heading"><div><span class="eyebrow">Make a plan</span><h2 id="scan-dialog-title">New scan</h2></div><button type="button" id="close-dialog" aria-label="Close scan setup">Close</button></div>
+      <label>Nmap command<input id="command-input" name="command" class="mono" type="text" value="sudo nmap -sS -sCV -p-" required spellcheck="false" aria-describedby="command-hint"></label>
+      <p id="command-hint" class="field-help command-hint">The launcher handles sudo at startup.</p>
+      <details id="command-help" class="settings-help field-local-help"><summary>Privileges, scan type and ports</summary><p>On Unix, ./nnapper requests sudo when starting GUI or run mode if needed. Scan processes inherit the runner's privileges, so there is no password prompt for each batch. Help, version and plan commands do not request sudo.</p><p>Use -sS or -sT for TCP, -sU for UDP, or combine them. For mixed scans, qualify separate lists such as -p T:22,80,443,U:53,161. Use -sV for service versions and -sC or --script for NSE output. Omitting a scan type selects TCP -sT. Use -p or --top-ports, or leave ports unspecified.</p></details>
+      <label>Targets<textarea id="targets-input" name="targets_text" rows="6" placeholder="example.com&#10;127.0.0.1" spellcheck="false" aria-describedby="targets-hint"></textarea></label>
+      <p id="targets-hint" class="field-help targets-hint">IPs/FQDNs. Optional [Job: Name] lines create separate jobs with the same settings.</p>
+      <details id="targets-help" class="settings-help field-local-help"><summary>FQDNs and address selection</summary><p>Enter names without https://, paths or wildcards. Choose any resolved addresses in the preview. The first IPv4 address is selected by default; -6 selects IPv6 and --resolve-all selects all returned addresses in that family.</p><p>Preview pins the reviewed IPs for each job, including resume. Jobs show their own FQDN-to-IP mappings. Create within 15 minutes of preview.</p></details>
+      <div class="file-row"><label class="file-control"><span class="file-control-label">Import .txt</span><input id="targets-file" type="file" accept=".txt,text/plain"></label><span id="file-note" class="small muted"></span></div>
+      <div class="setup-grid scan-settings">
+        <fieldset><legend>Port batches</legend><div class="paired-control"><select id="port-mode" aria-label="Port batching mode"><option value="size">Ports per batch</option><option value="count">Number of batches</option></select><input id="port-value" type="number" min="1" value="1000" aria-label="Port batching value" required></div></fieldset>
+        <label>Concurrent workers<input id="concurrency-input" type="number" min="1" max="64" value="3" aria-describedby="concurrency-hint" required><span id="concurrency-hint" class="worker-cap-note">Per job · shared Global workers limit</span></label>
+        <label>Timeout · seconds<input id="timeout-input" type="number" min="1" value="300" required></label>
+      </div>
+      <fieldset class="profile-settings" aria-labelledby="profile-legend">
+        <legend id="profile-legend">Scan behaviour</legend>
+        <div class="scan-option-section">
+          <div class="batch-pattern-setting">
+            <label for="batch-pattern">Port grouping</label>
+            <select id="batch-pattern" aria-label="Port grouping" aria-describedby="batch-pattern-hint"><option value="range" selected>Sequential port groups</option><option value="mixed">Randomized port groups</option></select>
+            <p id="batch-pattern-hint" class="field-help">Sequential groups nearby ports. Randomized groups are independent for each IP.</p>
+          </div>
+          <div class="profile-flags">
+            <label class="profile-toggle"><input id="randomize-batches" type="checkbox" autocomplete="off"> Shuffle batch execution order</label>
+            <label class="profile-toggle"><input id="smart-progression" type="checkbox"> Scan common ports first</label>
+          </div>
+        </div>
+        <div class="scan-option-section">
+          <label class="profile-toggle"><input type="checkbox" id="allow-worker-assist"> Allow multiple workers on the same IP</label>
+          <div id="worker-assist-limit" class="dependent-fields" hidden>
+            <label>Maximum workers per IP<input id="max-workers-per-ip" type="number" min="2" max="3" value="3"></label>
+          </div>
+          <p class="field-help">Other IPs receive priority.</p>
+        </div>
+        <div class="scan-option-section">
+          <label class="profile-toggle"><input id="pacing-enabled" type="checkbox"> Limit discovery probe rate</label>
+          <div id="rate-fields" class="dependent-fields" hidden>
+            <label>Max discovery probes/sec per process<input id="discovery-rate" type="number" min="0.1" max="10000" step="any" value="20"></label>
+          </div>
+          <label class="profile-toggle dependent-toggle"><input id="adaptive-throttling" type="checkbox" disabled> Adapt rate after repeated failures</label>
+          <p class="field-help">Per Nmap process; excludes version/NSE probes.</p>
+          <label class="profile-toggle"><input id="pause-enabled" type="checkbox"> Pause between batches</label>
+          <div id="pause-fields" class="dependent-fields pause-fields" hidden>
+            <label>Minimum pause · seconds<input id="pause-min" type="number" min="0" max="3600" step="any" value="2"></label>
+            <label>Maximum pause · seconds<input id="pause-max" type="number" min="0" max="3600" step="any" value="6"></label>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset id="output-settings" class="output-settings" aria-describedby="outputs-hint"><legend>Output formats</legend><div class="output-options">
+        <label><input id="output-console" type="checkbox" value="console" checked>Console</label><label><input id="output-nmap" type="checkbox" value="nmap" checked>.nmap</label><label><input id="output-gnmap" type="checkbox" value="gnmap" checked>.gnmap</label><label><input id="output-xml" type="checkbox" value="xml" checked>.xml</label><label><input id="output-csv" type="checkbox" value="csv" checked>.csv</label><label><input id="output-xlsx" type="checkbox" value="xlsx" checked>.xlsx</label><label><input id="output-html" type="checkbox" value="html" checked>HTML report</label>
+      </div>
+        <p id="outputs-hint" class="field-help outputs-hint">Select formats; Nnapper manages the output paths.</p>
+        <details id="outputs-help" class="settings-help field-local-help"><summary>Output files and internal XML</summary><p>Nnapper assigns a unique output path to each scan attempt. Internal XML is retained for scan processing even when XML is not selected for download.</p><p>All originals stay in the local data directory; downloads include the selected formats.</p></details>
+      </fieldset>
+      <details class="advanced-settings"><summary>Advanced settings</summary>
+        <label>Exclusions<textarea id="exclusions-input" name="exclusions_text" rows="3" placeholder="IPs, ranges or FQDNs to exclude" spellcheck="false"></textarea></label>
+        <div class="setup-grid recovery-settings"><label>Retries<input id="retries-input" type="number" min="0" value="1" required></label><label>Minimum child batch size<input id="min-batch-input" type="number" min="1" value="1" required></label><label>Maximum split depth<input id="max-depth-input" type="number" min="0" value="5" required></label></div>
+        <p id="recovery-summary" class="field-help">Timeouts split when possible; other failures retry first. Service/NSE keeps its full port list.</p>
+        <details id="recovery-help" class="settings-help"><summary>Recovery details</summary>
+          <dl><dt>Timeout</dt><dd>Wall-clock limit for each attempt, including service/NSE. Output does not reset it. Each retry or child gets a fresh deadline.</dd><dt>Retries</dt><dd>Extra executions of the same work item. 1 means the first attempt plus one retry. Each child has its own allowance.</dd><dt>Minimum child size</dt><dd>Each child needs at least this many ports. With 1, a two-port batch can split into individual ports. A smaller minimum may create more Nmap attempts.</dd><dt>Split depth</dt><dd>Initial batch = depth 0. A value of 5 allows five split levels along a branch; 0 disables splitting.</dd></dl>
+          <p>A discovery timeout splits immediately when allowed. Other recoverable failures retry first, then split. Service/NSE keeps the full open-port list and is never split by port.</p>
+        </details>
+      </details>
+      <div id="setup-error" class="notice error" role="alert" hidden></div>
+      <p id="plan-status" class="small muted" role="status" hidden></p>
+      <section id="plan-preview" class="plan-preview" aria-label="Scan plan" hidden><div class="preview-heading"><h3>Plan preview</h3><span class="small muted">Review before starting</span></div><div id="plan-summary" class="plan-summary"></div><div id="plan-job-groups" class="plan-job-groups" hidden></div><p id="plan-port-selection" class="small muted" hidden></p><p id="plan-profile-note" class="small muted" hidden></p><ul id="plan-warnings" class="plan-warnings" hidden></ul><section id="dns-preview" class="dns-preview" aria-labelledby="dns-preview-heading" hidden><div class="section-heading"><h3 id="dns-preview-heading">Resolved FQDNs</h3><span id="dns-preview-summary" class="small muted"></span></div><p id="dns-preview-policy" class="small muted"></p><p class="small muted">CDN/WAF hints are advisory.</p><p id="dns-selection-count" class="small muted" aria-live="polite"></p><div id="dns-preview-scroll" class="scroll-panel dns-preview-scroll" role="region" aria-label="Resolved FQDN mapping" tabindex="0"><div id="dns-preview-top" aria-hidden="true"></div><div id="dns-preview-rows"></div><div id="dns-preview-bottom" aria-hidden="true"></div></div><p id="dns-preview-range" class="small muted"></p><details class="settings-help"><summary>DNS and service context</summary><p>The displayed IPs are pinned to this preview for 15 minutes. Discovery runs once per IP. Named service/NSE contexts keep the full open-port list. HTTP Host/TLS SNI defaults apply to supporting NSE libraries, not all scripts or core version probes.</p></details></section><p class="small muted" id="plan-examples-label"></p><ol id="plan-examples"></ol></section>
+      <div class="dialog-actions"><button type="button" id="preview-plan">Preview targets</button><button type="submit" id="start-scan" class="primary" disabled>Start scan</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-job-dialog" aria-labelledby="delete-job-heading"><div class="control-dialog"><h2 id="delete-job-heading">Delete this scan permanently?</h2><p id="delete-job-details" class="muted"></p><p>This permanently deletes the selected job's local history, results, source-IP records and original files. Other scans are unaffected. Copies you previously downloaded cannot be removed.</p><div class="control-dialog-buttons"><button type="button" id="delete-job-close">Keep scan</button><button type="button" id="delete-job-confirm" class="danger-quiet">Delete scan and files</button></div></div></dialog>
+  <dialog id="rerun-job-dialog" aria-labelledby="rerun-job-heading"><div class="control-dialog"><h2 id="rerun-job-heading">Rerun as a new job</h2><p class="muted">The existing scan and all its results remain unchanged. The new job reuses the pinned addresses from this scan and starts only when you choose Start job.</p><p id="rerun-ip-label" class="small muted"></p><div class="control-dialog-buttons"><button type="button" id="rerun-selected-ip">Selected IP</button><button type="button" id="rerun-entire-job">Entire job</button><button type="button" id="rerun-job-close">Cancel</button></div></div></dialog>
+  <dialog id="abort-dialog" aria-labelledby="abort-dialog-heading"><div class="control-dialog"><h2 id="abort-dialog-heading">Abort selected IP?</h2><p id="abort-target-name"></p><p>Other IPs continue scanning. Choose whether to keep evidence collected so far.</p><div class="control-dialog-buttons"><button type="button" id="abort-keep">Abort · keep results</button><button type="button" class="danger-quiet" id="abort-discard">Abort · discard results</button><button type="button" id="abort-close">Go back</button></div></div></dialog>
+  <dialog id="batch-dialog" aria-labelledby="batch-dialog-title">
+    <div class="batch-detail-content"><div class="dialog-heading"><div><span class="eyebrow">Discovery batch</span><h2 id="batch-dialog-title">Batch ports</h2></div><button type="button" id="close-batch-dialog">Close</button></div><p id="batch-detail-meta" class="muted"></p><label>Complete port specification<textarea id="batch-detail-ports" rows="6" readonly spellcheck="false"></textarea></label><p id="batch-detail-copy-note" class="small muted" role="status" hidden></p><div class="batch-detail-actions"><button type="button" id="copy-batch-ports">Copy port specification</button><button type="button" id="retry-batch" hidden>Rerun batch</button><button type="button" class="danger-quiet" id="terminate-batch" hidden>Terminate batch</button></div></div>
+  </dialog>
+</body>
+</html>

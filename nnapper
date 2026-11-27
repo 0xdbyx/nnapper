@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Run the bundled Nnapper application without installing a Python package."""
+import os
+from pathlib import Path
+import shutil
+import sys
+
+
+def launch():
+    if sys.version_info < (3, 11):
+        print("Nnapper needs Python 3.11 or later. Install a newer Python 3 and retry.", file=sys.stderr)
+        return 1
+    launcher = Path(__file__).resolve()
+    project = launcher.parent
+    original_args = sys.argv[1:]
+    args = original_args
+    if not args:
+        args = ["serve"]
+    elif args[0].startswith("-") and args[0] not in ("-h", "--help", "--version"):
+        # Convenient server flags: ./nnapper --port 9000
+        args = ["serve", *args]
+
+    starts_runner = args[0] in ("serve", "run") and not any(arg in ("-h", "--help") for arg in args)
+    if starts_runner and os.name == "posix" and os.geteuid() != 0:
+        sudo = shutil.which("sudo")
+        if sudo is None:
+            print("Nnapper needs root privileges to start, but sudo was not found. "
+                  "Install sudo or run ./nnapper from a root shell.", file=sys.stderr)
+            return 1
+        sudo = str(Path(sudo).resolve())
+        print("Nnapper: requesting root privileges through sudo. "
+              "Enter your password in the terminal if prompted.", file=sys.stderr, flush=True)
+        try:
+            # Replace this process. Sudo owns authentication, signals, and its exit status.
+            # Keep argv boundaries, the caller's directory, and the chosen interpreter.
+            os.execv(sudo, [sudo, "-u", "root", "--", sys.executable, str(launcher), *original_args])
+        except OSError as error:
+            print("Nnapper could not start sudo: " + str(error), file=sys.stderr)
+        return 1
+
+    sys.path.insert(0, str(project / "src"))
+    from nnapper.__main__ import main
+
+    if args[0] in ("serve", "run") and not any(arg == "--data-dir" or arg.startswith("--data-dir=") for arg in args):
+        args = [*args, "--data-dir", str(project / "nnapper-data")]
+    return main(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(launch())
+
